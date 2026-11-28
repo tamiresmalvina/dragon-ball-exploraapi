@@ -1,4 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Possibilita ao aplicativo Android acessar a Internet. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:label="dragon_ball_exploraapi"
         android:name="${applicationName}"
