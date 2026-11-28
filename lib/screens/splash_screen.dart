@@ -100,7 +100,7 @@ class SplashScreen extends StatelessWidget {
                             backgroundColor: orangeColor,
                             foregroundColor: Colors.black,
                             elevation: 8,
-                            shadowColor: orangeColor.withOpacity(0.4),
+                            shadowColor: orangeColor.withValues(alpha: 0.4),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(16),
                             ),
@@ -156,8 +156,8 @@ class SplashScreen extends StatelessWidget {
         shape: BoxShape.circle,
         gradient: RadialGradient(
           colors: [
-            color.withOpacity(0.16),
-            color.withOpacity(0.04),
+            color.withValues(alpha: 0.16),
+            color.withValues(alpha: 0.04),
             Colors.transparent,
           ],
         ),
