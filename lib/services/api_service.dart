@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 
@@ -14,19 +13,18 @@ class ApiService {
 
   static const Duration _timeout = Duration(seconds: 15);
 
+  // Cache dos catálogos completos para pesquisas locais.
+  Future<List<Character>>? _allCharactersFuture;
+  Future<List<Planet>>? _allPlanetsFuture;
+
   /// Busca uma página de personagens.
   Future<PaginatedResult<Character>> getCharacters({
     int page = 1,
     int limit = 10,
   }) async {
-    final data = await _getJson(
-      '/characters?page=$page&limit=$limit',
-    );
+    final data = await _getJson('/characters?page=$page&limit=$limit');
 
-    return PaginatedResult.fromJson(
-      data,
-      Character.fromJson,
-    );
+    return PaginatedResult.fromJson(data, Character.fromJson);
   }
 
   /// Busca uma página de planetas.
@@ -34,54 +32,41 @@ class ApiService {
     int page = 1,
     int limit = 10,
   }) async {
-    final data = await _getJson(
-      '/planets?page=$page&limit=$limit',
-    );
+    final data = await _getJson('/planets?page=$page&limit=$limit');
 
-    return PaginatedResult.fromJson(
-      data,
-      Planet.fromJson,
-    );
+    return PaginatedResult.fromJson(data, Planet.fromJson);
   }
 
-  /// Pesquisa personagens pelo nome.
+  /// Pesquisa personagens considerando os nomes traduzidos.
   Future<List<Character>> searchCharacters(String name) async {
-    final uri = Uri.parse('$_baseUrl/characters').replace(
-      queryParameters: {'name': name},
-    );
+    try {
+      final characters = await (_allCharactersFuture ??= _loadAllCharacters());
 
-    final data = await _getDecodedJson(uri);
+      final query = name.trim().toLowerCase();
 
-    if (data is! List<dynamic>) {
-      throw const FormatException(
-        'A resposta da pesquisa de personagens possui um formato inválido.',
-      );
+      return characters
+          .where((character) => character.name.toLowerCase().contains(query))
+          .toList();
+    } catch (_) {
+      _allCharactersFuture = null;
+      rethrow;
     }
-
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(Character.fromJson)
-        .toList();
   }
 
-  /// Pesquisa planetas pelo nome.
+  /// Pesquisa planetas considerando os nomes traduzidos.
   Future<List<Planet>> searchPlanets(String name) async {
-    final uri = Uri.parse('$_baseUrl/planets').replace(
-      queryParameters: {'name': name},
-    );
+    try {
+      final planets = await (_allPlanetsFuture ??= _loadAllPlanets());
 
-    final data = await _getDecodedJson(uri);
+      final query = name.trim().toLowerCase();
 
-    if (data is! List<dynamic>) {
-      throw const FormatException(
-        'A resposta da pesquisa de planetas possui um formato inválido.',
-      );
+      return planets
+          .where((planet) => planet.name.toLowerCase().contains(query))
+          .toList();
+    } catch (_) {
+      _allPlanetsFuture = null;
+      rethrow;
     }
-
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(Planet.fromJson)
-        .toList();
   }
 
   /// Busca os detalhes de um personagem pelo ID.
@@ -98,6 +83,34 @@ class ApiService {
     return Planet.fromJson(data);
   }
 
+  /// Carrega todas as páginas de personagens.
+  Future<List<Character>> _loadAllCharacters() async {
+    final firstPage = await getCharacters(page: 1, limit: 10);
+
+    final characters = [...firstPage.items];
+
+    for (int page = 2; page <= firstPage.totalPages; page++) {
+      final result = await getCharacters(page: page, limit: 10);
+      characters.addAll(result.items);
+    }
+
+    return characters;
+  }
+
+  /// Carrega todas as páginas de planetas.
+  Future<List<Planet>> _loadAllPlanets() async {
+    final firstPage = await getPlanets(page: 1, limit: 10);
+
+    final planets = [...firstPage.items];
+
+    for (int page = 2; page <= firstPage.totalPages; page++) {
+      final result = await getPlanets(page: page, limit: 10);
+      planets.addAll(result.items);
+    }
+
+    return planets;
+  }
+
   /// Executa uma requisição GET e retorna os dados convertidos em JSON.
   Future<dynamic> _getDecodedJson(Uri uri) async {
     final response = await http.get(uri).timeout(_timeout);
@@ -105,7 +118,7 @@ class ApiService {
     if (response.statusCode != 200) {
       throw ApiException(
         'Não foi possível carregar os dados. '
-            'Código HTTP: ${response.statusCode}.',
+        'Código HTTP: ${response.statusCode}.',
       );
     }
 
