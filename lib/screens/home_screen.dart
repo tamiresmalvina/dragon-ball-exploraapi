@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -15,6 +14,8 @@ import '../widgets/catalog_search_field.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_state.dart';
 import '../widgets/loading_state.dart';
+import 'character_detail_screen.dart';
+import 'planet_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -26,8 +27,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final ApiService _apiService = ApiService();
 
-  final TextEditingController _searchController =
-  TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   // Consultas paginadas.
   late Future<PaginatedResult<Character>> _charactersFuture;
@@ -80,11 +80,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (_searchQuery.isNotEmpty) {
         if (_showCharacters) {
-          _characterSearchFuture =
-              _apiService.searchCharacters(_searchQuery);
+          _characterSearchFuture = _apiService.searchCharacters(_searchQuery);
         } else {
-          _planetSearchFuture =
-              _apiService.searchPlanets(_searchQuery);
+          _planetSearchFuture = _apiService.searchPlanets(_searchQuery);
         }
       } else {
         if (_showCharacters) {
@@ -141,24 +139,19 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    _searchDebounce = Timer(
-      const Duration(milliseconds: 400),
-          () {
-        if (!mounted) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (!mounted) return;
 
-        setState(() {
-          _isSearchDebouncing = false;
+      setState(() {
+        _isSearchDebouncing = false;
 
-          if (_showCharacters) {
-            _characterSearchFuture =
-                _apiService.searchCharacters(query);
-          } else {
-            _planetSearchFuture =
-                _apiService.searchPlanets(query);
-          }
-        });
-      },
-    );
+        if (_showCharacters) {
+          _characterSearchFuture = _apiService.searchCharacters(query);
+        } else {
+          _planetSearchFuture = _apiService.searchPlanets(query);
+        }
+      });
+    });
   }
 
   /// Carrega outra página de personagens.
@@ -178,11 +171,28 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _planetPage = page;
 
-      _planetsFuture = _apiService.getPlanets(
-        page: page,
-        limit: _itemsPerPage,
-      );
+      _planetsFuture = _apiService.getPlanets(page: page, limit: _itemsPerPage);
     });
+  }
+
+  /// Abre a tela de detalhes do personagem selecionado.
+  void _openCharacterDetails(Character character) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => CharacterDetailScreen(character: character),
+      ),
+    );
+  }
+
+  /// Abre a tela de detalhes do planeta selecionado.
+  void _openPlanetDetails(Planet planet) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PlanetDetailScreen(planet: planet),
+      ),
+    );
   }
 
   @override
@@ -279,9 +289,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Gerencia os estados da consulta de personagens.
   Widget _buildCharactersContent() {
     if (_isSearchDebouncing) {
-      return const LoadingState(
-        message: 'Pesquisando personagens...',
-      );
+      return const LoadingState(message: 'Pesquisando personagens...');
     }
 
     if (_searchQuery.isNotEmpty) {
@@ -289,9 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
         future: _characterSearchFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const LoadingState(
-              message: 'Pesquisando personagens...',
-            );
+            return const LoadingState(message: 'Pesquisando personagens...');
           }
 
           if (snapshot.hasError) {
@@ -317,9 +323,7 @@ class _HomeScreenState extends State<HomeScreen> {
       future: _charactersFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const LoadingState(
-            message: 'Carregando personagens...',
-          );
+          return const LoadingState(message: 'Carregando personagens...');
         }
 
         if (snapshot.hasError) {
@@ -338,9 +342,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Column(
           children: [
-            Expanded(
-              child: _buildCharacterList(result.items),
-            ),
+            Expanded(child: _buildCharacterList(result.items)),
             CatalogPagination(
               currentPage: result.currentPage,
               totalPages: result.totalPages,
@@ -366,7 +368,7 @@ class _HomeScreenState extends State<HomeScreen> {
           additionalInfo: 'Ki: ${character.ki}',
           imageFit: BoxFit.contain,
           onTap: () {
-            _showDetailsMessage();
+            _openCharacterDetails(character);
           },
         );
       },
@@ -376,9 +378,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Gerencia os estados da consulta de planetas.
   Widget _buildPlanetsContent() {
     if (_isSearchDebouncing) {
-      return const LoadingState(
-        message: 'Pesquisando planetas...',
-      );
+      return const LoadingState(message: 'Pesquisando planetas...');
     }
 
     if (_searchQuery.isNotEmpty) {
@@ -386,9 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
         future: _planetSearchFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const LoadingState(
-              message: 'Pesquisando planetas...',
-            );
+            return const LoadingState(message: 'Pesquisando planetas...');
           }
 
           if (snapshot.hasError) {
@@ -414,9 +412,7 @@ class _HomeScreenState extends State<HomeScreen> {
       future: _planetsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const LoadingState(
-            message: 'Carregando planetas...',
-          );
+          return const LoadingState(message: 'Carregando planetas...');
         }
 
         if (snapshot.hasError) {
@@ -435,9 +431,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
         return Column(
           children: [
-            Expanded(
-              child: _buildPlanetList(result.items),
-            ),
+            Expanded(child: _buildPlanetList(result.items)),
             CatalogPagination(
               currentPage: result.currentPage,
               totalPages: result.totalPages,
@@ -461,21 +455,10 @@ class _HomeScreenState extends State<HomeScreen> {
           imageUrl: planet.image,
           subtitle: planet.isDestroyed ? 'Destruído' : 'Preservado',
           onTap: () {
-            _showDetailsMessage();
+            _openPlanetDetails(planet);
           },
         );
       },
-    );
-  }
-
-  /// Mensagem temporária até a implementação das telas de detalhes.
-  void _showDetailsMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'A navegação para os detalhes será implementada na próxima etapa.',
-        ),
-      ),
     );
   }
 }

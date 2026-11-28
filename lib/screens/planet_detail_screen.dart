@@ -1,0 +1,336 @@
+import 'package:flutter/material.dart';
+
+import '../models/planet.dart';
+import '../services/api_service.dart';
+import '../theme/theme.dart';
+import 'character_detail_screen.dart';
+
+class PlanetDetailScreen extends StatefulWidget {
+  final Planet planet;
+
+  const PlanetDetailScreen({super.key, required this.planet});
+
+  @override
+  State<PlanetDetailScreen> createState() => _PlanetDetailScreenState();
+}
+
+class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
+  final ApiService _apiService = ApiService();
+
+  late Future<Planet> _planetFuture;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _loadPlanet();
+  }
+
+  /// Busca os dados completos do planeta.
+  void _loadPlanet() {
+    _planetFuture = _apiService.getPlanetById(widget.planet.id);
+  }
+
+  /// Tenta carregar novamente os dados do planeta.
+  void _retryLoading() {
+    setState(() {
+      _loadPlanet();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'Detalhes do planeta',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: FutureBuilder<Planet>(
+        future: _planetFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+
+          if (snapshot.hasError) {
+            return _buildErrorState();
+          }
+
+          final planet = snapshot.data;
+
+          if (planet == null) {
+            return _buildErrorState();
+          }
+
+          return _buildPlanetContent(planet);
+        },
+      ),
+    );
+  }
+
+  /// Exibe uma mensagem de erro e permite tentar novamente.
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 56,
+              color: AppColors.secondary,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Não foi possível carregar os dados do planeta.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 16, color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: _retryLoading,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Tentar novamente'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Constrói o conteúdo principal da tela.
+  Widget _buildPlanetContent(Planet planet) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildPlanetImage(planet),
+          const SizedBox(height: 24),
+
+          _buildPlanetHeader(planet),
+          const SizedBox(height: 24),
+
+          _buildSectionTitle('Informações'),
+          const SizedBox(height: 12),
+
+          _buildInfoCard(
+            icon: Icons.public,
+            label: 'Estado',
+            value: planet.isDestroyed ? 'Destruído' : 'Preservado',
+          ),
+
+          const SizedBox(height: 24),
+
+          _buildSectionTitle('Descrição'),
+          const SizedBox(height: 12),
+
+          _buildDescription(planet),
+          const SizedBox(height: 24),
+
+          _buildInhabitants(planet),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+
+  /// Exibe a imagem do planeta.
+  Widget _buildPlanetImage(Planet planet) {
+    final imageUrl = planet.image;
+
+    return Container(
+      width: double.infinity,
+      height: 250,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: imageUrl != null && imageUrl.isNotEmpty
+          ? Image.network(
+              imageUrl,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) {
+                return _buildImagePlaceholder();
+              },
+              loadingBuilder: (context, child, loadingProgress) {
+                if (loadingProgress == null) {
+                  return child;
+                }
+
+                return const Center(child: CircularProgressIndicator());
+              },
+            )
+          : _buildImagePlaceholder(),
+    );
+  }
+
+  /// Exibe um ícone quando a imagem não está disponível.
+  Widget _buildImagePlaceholder() {
+    return const Center(
+      child: Icon(Icons.public, size: 80, color: AppColors.textSecondary),
+    );
+  }
+
+  /// Exibe o nome do planeta.
+  Widget _buildPlanetHeader(Planet planet) {
+    return Text(
+      planet.name,
+      style: const TextStyle(
+        fontSize: 28,
+        fontWeight: FontWeight.bold,
+        color: AppColors.textPrimary,
+      ),
+    );
+  }
+
+  /// Constrói o título de uma seção.
+  Widget _buildSectionTitle(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 20,
+        fontWeight: FontWeight.bold,
+        color: AppColors.textPrimary,
+      ),
+    );
+  }
+
+  /// Exibe uma informação individual do planeta.
+  Widget _buildInfoCard({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: AppColors.secondary, size: 24),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Exibe a descrição do planeta.
+  Widget _buildDescription(Planet planet) {
+    final description = planet.description;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        description != null && description.isNotEmpty
+            ? description
+            : 'Descrição não disponível.',
+        style: const TextStyle(
+          fontSize: 14,
+          height: 1.5,
+          color: AppColors.textPrimary,
+        ),
+      ),
+    );
+  }
+
+  /// Exibe a lista expansível de habitantes do planeta.
+  Widget _buildInhabitants(Planet planet) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: ExpansionTile(
+        initiallyExpanded: true,
+        iconColor: AppColors.secondary,
+        collapsedIconColor: AppColors.textSecondary,
+        title: Text(
+          'Habitantes (${planet.characters.length})',
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textPrimary,
+          ),
+        ),
+        children: [
+          if (planet.characters.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Nenhum habitante disponível para este planeta.',
+                style: TextStyle(color: AppColors.textSecondary),
+              ),
+            )
+          else
+            ...planet.characters.map((character) {
+              return ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: AppColors.surface,
+                  child: Icon(Icons.person_outline, color: AppColors.secondary),
+                ),
+                title: Text(
+                  character.name,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                trailing: const Icon(
+                  Icons.chevron_right,
+                  color: AppColors.textSecondary,
+                ),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) {
+                        return CharacterDetailScreen(character: character);
+                      },
+                    ),
+                  );
+                },
+              );
+            }),
+        ],
+      ),
+    );
+  }
+}
