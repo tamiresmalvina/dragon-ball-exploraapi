@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/character.dart';
 import '../models/planet.dart';
+import '../models/paginated_result.dart';
 
 /// Responsável pela comunicação com a Dragon Ball API.
 class ApiService {
@@ -13,25 +14,71 @@ class ApiService {
 
   static const Duration _timeout = Duration(seconds: 15);
 
-  /// Busca a lista de personagens.
-  Future<List<Character>> getCharacters({int limit = 10}) async {
-    final data = await _getJson('/characters?limit=$limit');
+  /// Busca uma página de personagens.
+  Future<PaginatedResult<Character>> getCharacters({
+    int page = 1,
+    int limit = 10,
+  }) async {
+    final data = await _getJson(
+      '/characters?page=$page&limit=$limit',
+    );
 
-    final items = data['items'] as List<dynamic>? ?? [];
+    return PaginatedResult.fromJson(
+      data,
+      Character.fromJson,
+    );
+  }
 
-    return items
+  /// Busca uma página de planetas.
+  Future<PaginatedResult<Planet>> getPlanets({
+    int page = 1,
+    int limit = 10,
+  }) async {
+    final data = await _getJson(
+      '/planets?page=$page&limit=$limit',
+    );
+
+    return PaginatedResult.fromJson(
+      data,
+      Planet.fromJson,
+    );
+  }
+
+  /// Pesquisa personagens pelo nome.
+  Future<List<Character>> searchCharacters(String name) async {
+    final uri = Uri.parse('$_baseUrl/characters').replace(
+      queryParameters: {'name': name},
+    );
+
+    final data = await _getDecodedJson(uri);
+
+    if (data is! List<dynamic>) {
+      throw const FormatException(
+        'A resposta da pesquisa de personagens possui um formato inválido.',
+      );
+    }
+
+    return data
         .whereType<Map<String, dynamic>>()
         .map(Character.fromJson)
         .toList();
   }
 
-  /// Busca a lista de planetas.
-  Future<List<Planet>> getPlanets({int limit = 10}) async {
-    final data = await _getJson('/planets?limit=$limit');
+  /// Pesquisa planetas pelo nome.
+  Future<List<Planet>> searchPlanets(String name) async {
+    final uri = Uri.parse('$_baseUrl/planets').replace(
+      queryParameters: {'name': name},
+    );
 
-    final items = data['items'] as List<dynamic>? ?? [];
+    final data = await _getDecodedJson(uri);
 
-    return items
+    if (data is! List<dynamic>) {
+      throw const FormatException(
+        'A resposta da pesquisa de planetas possui um formato inválido.',
+      );
+    }
+
+    return data
         .whereType<Map<String, dynamic>>()
         .map(Planet.fromJson)
         .toList();
@@ -51,10 +98,8 @@ class ApiService {
     return Planet.fromJson(data);
   }
 
-  /// Executa uma requisição GET e converte a resposta para JSON.
-  Future<Map<String, dynamic>> _getJson(String endpoint) async {
-    final uri = Uri.parse('$_baseUrl$endpoint');
-
+  /// Executa uma requisição GET e retorna os dados convertidos em JSON.
+  Future<dynamic> _getDecodedJson(Uri uri) async {
     final response = await http.get(uri).timeout(_timeout);
 
     if (response.statusCode != 200) {
@@ -64,15 +109,21 @@ class ApiService {
       );
     }
 
-    final decodedData = jsonDecode(response.body);
+    return jsonDecode(response.body);
+  }
 
-    if (decodedData is! Map<String, dynamic>) {
+  /// Executa uma requisição GET que deve retornar um objeto JSON.
+  Future<Map<String, dynamic>> _getJson(String endpoint) async {
+    final uri = Uri.parse('$_baseUrl$endpoint');
+    final data = await _getDecodedJson(uri);
+
+    if (data is! Map<String, dynamic>) {
       throw const FormatException(
         'A resposta da API possui um formato inválido.',
       );
     }
 
-    return decodedData;
+    return data;
   }
 }
 

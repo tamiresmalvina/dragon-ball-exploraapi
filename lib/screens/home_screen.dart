@@ -1,11 +1,16 @@
+
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../models/paginated_result.dart';
 import '../models/character.dart';
 import '../models/planet.dart';
 import '../services/api_service.dart';
 import '../theme/theme.dart';
 import '../widgets/catalog_item_card.dart';
 import '../widgets/catalog_list.dart';
+import '../widgets/catalog_pagination.dart';
 import '../widgets/catalog_search_field.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_state.dart';
@@ -21,14 +26,30 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final ApiService _apiService = ApiService();
 
-  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _searchController =
+  TextEditingController();
 
-  late Future<List<Character>> _charactersFuture;
-  late Future<List<Planet>> _planetsFuture;
+  // Consultas paginadas.
+  late Future<PaginatedResult<Character>> _charactersFuture;
+  late Future<PaginatedResult<Planet>> _planetsFuture;
+
+  // Consultas de pesquisa.
+  Future<List<Character>>? _characterSearchFuture;
+  Future<List<Planet>>? _planetSearchFuture;
+
+  // Controle das páginas de cada categoria.
+  int _characterPage = 1;
+  int _planetPage = 1;
+
+  static const int _itemsPerPage = 10;
 
   bool _showCharacters = true;
 
   String _searchQuery = '';
+
+  // Controle do intervalo de espera da pesquisa.
+  Timer? _searchDebounce;
+  bool _isSearchDebouncing = false;
 
   @override
   void initState() {
@@ -37,65 +58,138 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadInitialData();
   }
 
-  /// Inicia o carregamento de personagens e planetas.
+  /// Inicia o carregamento da primeira página de cada categoria.
   void _loadInitialData() {
-    _charactersFuture = _apiService.getCharacters();
-    _planetsFuture = _apiService.getPlanets();
+    _charactersFuture = _apiService.getCharacters(
+      page: _characterPage,
+      limit: _itemsPerPage,
+    );
+
+    _planetsFuture = _apiService.getPlanets(
+      page: _planetPage,
+      limit: _itemsPerPage,
+    );
   }
 
   /// Atualiza os dados da categoria selecionada.
   void _refreshData() {
+    _searchDebounce?.cancel();
+
     setState(() {
-      if (_showCharacters) {
-        _charactersFuture = _apiService.getCharacters();
+      _isSearchDebouncing = false;
+
+      if (_searchQuery.isNotEmpty) {
+        if (_showCharacters) {
+          _characterSearchFuture =
+              _apiService.searchCharacters(_searchQuery);
+        } else {
+          _planetSearchFuture =
+              _apiService.searchPlanets(_searchQuery);
+        }
       } else {
-        _planetsFuture = _apiService.getPlanets();
+        if (_showCharacters) {
+          _charactersFuture = _apiService.getCharacters(
+            page: _characterPage,
+            limit: _itemsPerPage,
+          );
+        } else {
+          _planetsFuture = _apiService.getPlanets(
+            page: _planetPage,
+            limit: _itemsPerPage,
+          );
+        }
       }
     });
   }
 
   /// Altera a categoria exibida no catálogo.
   void _changeCategory(bool showCharacters) {
+    _searchDebounce?.cancel();
+
     setState(() {
       _showCharacters = showCharacters;
 
       _searchQuery = '';
       _searchController.clear();
+
+      _characterSearchFuture = null;
+      _planetSearchFuture = null;
+
+      _isSearchDebouncing = false;
     });
   }
 
-  /// Atualiza o texto utilizado na pesquisa.
+  /// Atualiza a pesquisa e aguarda um pequeno intervalo antes da requisição.
   void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+
+    final query = value.trim();
+
     setState(() {
-      _searchQuery = value.trim().toLowerCase();
+      _searchQuery = query;
+
+      if (query.isEmpty) {
+        _characterSearchFuture = null;
+        _planetSearchFuture = null;
+        _isSearchDebouncing = false;
+      } else {
+        _isSearchDebouncing = true;
+      }
+    });
+
+    if (query.isEmpty) {
+      return;
+    }
+
+    _searchDebounce = Timer(
+      const Duration(milliseconds: 400),
+          () {
+        if (!mounted) return;
+
+        setState(() {
+          _isSearchDebouncing = false;
+
+          if (_showCharacters) {
+            _characterSearchFuture =
+                _apiService.searchCharacters(query);
+          } else {
+            _planetSearchFuture =
+                _apiService.searchPlanets(query);
+          }
+        });
+      },
+    );
+  }
+
+  /// Carrega outra página de personagens.
+  void _changeCharacterPage(int page) {
+    setState(() {
+      _characterPage = page;
+
+      _charactersFuture = _apiService.getCharacters(
+        page: page,
+        limit: _itemsPerPage,
+      );
     });
   }
 
-  /// Filtra os personagens pelo nome.
-  List<Character> _filterCharacters(List<Character> characters) {
-    if (_searchQuery.isEmpty) {
-      return characters;
-    }
+  /// Carrega outra página de planetas.
+  void _changePlanetPage(int page) {
+    setState(() {
+      _planetPage = page;
 
-    return characters.where((character) {
-      return character.name.toLowerCase().contains(_searchQuery);
-    }).toList();
-  }
-
-  /// Filtra os planetas pelo nome.
-  List<Planet> _filterPlanets(List<Planet> planets) {
-    if (_searchQuery.isEmpty) {
-      return planets;
-    }
-
-    return planets.where((planet) {
-      return planet.name.toLowerCase().contains(_searchQuery);
-    }).toList();
+      _planetsFuture = _apiService.getPlanets(
+        page: page,
+        limit: _itemsPerPage,
+      );
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
+
     super.dispose();
   }
 
@@ -184,45 +278,95 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Gerencia os estados da consulta de personagens.
   Widget _buildCharactersContent() {
-    return FutureBuilder<List<Character>>(
+    if (_isSearchDebouncing) {
+      return const LoadingState(
+        message: 'Pesquisando personagens...',
+      );
+    }
+
+    if (_searchQuery.isNotEmpty) {
+      return FutureBuilder<List<Character>>(
+        future: _characterSearchFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const LoadingState(
+              message: 'Pesquisando personagens...',
+            );
+          }
+
+          if (snapshot.hasError) {
+            return ErrorState(onRetry: _refreshData);
+          }
+
+          final characters = snapshot.data ?? [];
+
+          if (characters.isEmpty) {
+            return const EmptyState(
+              title: 'Nenhum personagem encontrado',
+              message: 'Tente pesquisar utilizando outro nome.',
+              icon: Icons.person_outline,
+            );
+          }
+
+          return _buildCharacterList(characters);
+        },
+      );
+    }
+
+    return FutureBuilder<PaginatedResult<Character>>(
       future: _charactersFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const LoadingState(message: 'Carregando personagens...');
+          return const LoadingState(
+            message: 'Carregando personagens...',
+          );
         }
 
         if (snapshot.hasError) {
           return ErrorState(onRetry: _refreshData);
         }
 
-        final characters = snapshot.data ?? [];
-        final filteredCharacters = _filterCharacters(characters);
+        final result = snapshot.data;
 
-        if (filteredCharacters.isEmpty) {
-          return EmptyState(
+        if (result == null || result.items.isEmpty) {
+          return const EmptyState(
             title: 'Nenhum personagem encontrado',
-            message: _searchQuery.isEmpty
-                ? 'Não há personagens disponíveis para exibição.'
-                : 'Tente pesquisar utilizando outro nome.',
+            message: 'Não há personagens disponíveis para exibição.',
             icon: Icons.person_outline,
           );
         }
 
-        return CatalogList(
-          itemCount: filteredCharacters.length,
-          itemBuilder: (context, index) {
-            final character = filteredCharacters[index];
+        return Column(
+          children: [
+            Expanded(
+              child: _buildCharacterList(result.items),
+            ),
+            CatalogPagination(
+              currentPage: result.currentPage,
+              totalPages: result.totalPages,
+              onPageChanged: _changeCharacterPage,
+            ),
+          ],
+        );
+      },
+    );
+  }
 
-            return CatalogItemCard(
-              title: character.name,
-              imageUrl: character.image,
-              subtitle: character.race,
-              additionalInfo: 'Ki: ${character.ki}',
-              imageFit: BoxFit.contain,
-              onTap: () {
-                _showDetailsMessage();
-              },
-            );
+  /// Constrói a lista de personagens.
+  Widget _buildCharacterList(List<Character> characters) {
+    return CatalogList(
+      itemCount: characters.length,
+      itemBuilder: (context, index) {
+        final character = characters[index];
+
+        return CatalogItemCard(
+          title: character.name,
+          imageUrl: character.image,
+          subtitle: character.race,
+          additionalInfo: 'Ki: ${character.ki}',
+          imageFit: BoxFit.contain,
+          onTap: () {
+            _showDetailsMessage();
           },
         );
       },
@@ -231,43 +375,93 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Gerencia os estados da consulta de planetas.
   Widget _buildPlanetsContent() {
-    return FutureBuilder<List<Planet>>(
+    if (_isSearchDebouncing) {
+      return const LoadingState(
+        message: 'Pesquisando planetas...',
+      );
+    }
+
+    if (_searchQuery.isNotEmpty) {
+      return FutureBuilder<List<Planet>>(
+        future: _planetSearchFuture,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const LoadingState(
+              message: 'Pesquisando planetas...',
+            );
+          }
+
+          if (snapshot.hasError) {
+            return ErrorState(onRetry: _refreshData);
+          }
+
+          final planets = snapshot.data ?? [];
+
+          if (planets.isEmpty) {
+            return const EmptyState(
+              title: 'Nenhum planeta encontrado',
+              message: 'Tente pesquisar utilizando outro nome.',
+              icon: Icons.public,
+            );
+          }
+
+          return _buildPlanetList(planets);
+        },
+      );
+    }
+
+    return FutureBuilder<PaginatedResult<Planet>>(
       future: _planetsFuture,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const LoadingState(message: 'Carregando planetas...');
+          return const LoadingState(
+            message: 'Carregando planetas...',
+          );
         }
 
         if (snapshot.hasError) {
           return ErrorState(onRetry: _refreshData);
         }
 
-        final planets = snapshot.data ?? [];
-        final filteredPlanets = _filterPlanets(planets);
+        final result = snapshot.data;
 
-        if (filteredPlanets.isEmpty) {
-          return EmptyState(
+        if (result == null || result.items.isEmpty) {
+          return const EmptyState(
             title: 'Nenhum planeta encontrado',
-            message: _searchQuery.isEmpty
-                ? 'Não há planetas disponíveis para exibição.'
-                : 'Tente pesquisar utilizando outro nome.',
+            message: 'Não há planetas disponíveis para exibição.',
             icon: Icons.public,
           );
         }
 
-        return CatalogList(
-          itemCount: filteredPlanets.length,
-          itemBuilder: (context, index) {
-            final planet = filteredPlanets[index];
+        return Column(
+          children: [
+            Expanded(
+              child: _buildPlanetList(result.items),
+            ),
+            CatalogPagination(
+              currentPage: result.currentPage,
+              totalPages: result.totalPages,
+              onPageChanged: _changePlanetPage,
+            ),
+          ],
+        );
+      },
+    );
+  }
 
-            return CatalogItemCard(
-              title: planet.name,
-              imageUrl: planet.image,
-              subtitle: planet.isDestroyed ? 'Destruído' : 'Preservado',
-              onTap: () {
-                _showDetailsMessage();
-              },
-            );
+  /// Constrói a lista de planetas.
+  Widget _buildPlanetList(List<Planet> planets) {
+    return CatalogList(
+      itemCount: planets.length,
+      itemBuilder: (context, index) {
+        final planet = planets[index];
+
+        return CatalogItemCard(
+          title: planet.name,
+          imageUrl: planet.image,
+          subtitle: planet.isDestroyed ? 'Destruído' : 'Preservado',
+          onTap: () {
+            _showDetailsMessage();
           },
         );
       },
