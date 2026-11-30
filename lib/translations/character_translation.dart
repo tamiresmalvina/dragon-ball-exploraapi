@@ -219,6 +219,11 @@ class CharacterTranslation {
   static String translateKi(String value) {
     final normalizedValue = value.trim();
 
+    // Traduz valores desconhecidos.
+    if (normalizedValue.toLowerCase() == 'unknown') {
+      return 'Desconhecido';
+    }
+
     final parts = normalizedValue.split(RegExp(r'\s+'));
 
     if (parts.length < 2) {
@@ -228,7 +233,7 @@ class CharacterTranslation {
     final number = parts.first;
     final unit = parts.sublist(1).join(' ');
 
-    final translatedUnit = _kiUnits[unit];
+    final translatedUnit = _kiUnits[unit.toLowerCase()];
 
     if (translatedUnit == null) {
       return normalizedValue;
