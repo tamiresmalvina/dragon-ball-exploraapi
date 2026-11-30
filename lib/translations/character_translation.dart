@@ -204,16 +204,24 @@ class CharacterTranslation {
   }
 
   // Tradução das unidades de grandeza dos valores de Ki.
+// Tradução das unidades de grandeza dos valores de Ki.
   static const Map<String, String> _kiUnits = {
-    'Thousand': 'Mil',
-    'Million': 'Milhões',
-    'Billion': 'Bilhões',
-    'Trillion': 'Trilhões',
-    'Quadrillion': 'Quadrilhões',
-    'Quintillion': 'Quintilhões',
-    'Sextillion': 'Sextilhões',
-    'Septillion': 'Septilhões',
-    'Googolplex': 'Googolplex',
+    'thousand': 'Mil',
+    'million': 'Milhões',
+    'millions': 'Milhões',
+    'billion': 'Bilhões',
+    'billions': 'Bilhões',
+    'trillion': 'Trilhões',
+    'trillions': 'Trilhões',
+    'quadrillion': 'Quadrilhões',
+    'quadrillions': 'Quadrilhões',
+    'quintillion': 'Quintilhões',
+    'quintillions': 'Quintilhões',
+    'sextillion': 'Sextilhões',
+    'sextillions': 'Sextilhões',
+    'septillion': 'Septilhões',
+    'septllion': 'Septilhões',
+    'googolplex': 'Googolplex',
   };
 
   static String translateKi(String value) {
@@ -231,9 +239,9 @@ class CharacterTranslation {
     }
 
     final number = parts.first;
-    final unit = parts.sublist(1).join(' ');
+    final unit = parts.sublist(1).join(' ').toLowerCase();
 
-    final translatedUnit = _kiUnits[unit.toLowerCase()];
+    final translatedUnit = _kiUnits[unit];
 
     if (translatedUnit == null) {
       return normalizedValue;

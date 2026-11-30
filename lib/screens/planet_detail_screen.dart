@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/character.dart';
 import '../models/planet.dart';
 import '../services/api_service.dart';
 import '../theme/theme.dart';
@@ -17,24 +18,37 @@ class PlanetDetailScreen extends StatefulWidget {
 class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
   final ApiService _apiService = ApiService();
 
-  late Future<Planet> _planetFuture;
+  late Future<List<Character>> _inhabitantsFuture;
 
   @override
   void initState() {
     super.initState();
 
-    _loadPlanet();
+    _loadInhabitants();
   }
 
-  /// Busca os dados completos do planeta.
-  void _loadPlanet() {
-    _planetFuture = _apiService.getPlanetById(widget.planet.id);
+  /// Busca os habitantes somente quando eles não vieram na listagem.
+  void _loadInhabitants() {
+    _inhabitantsFuture = _getInhabitants();
   }
 
-  /// Tenta carregar novamente os dados do planeta.
-  void _retryLoading() {
+  /// Recupera os habitantes do planeta.
+  Future<List<Character>> _getInhabitants() async {
+    // Aproveita os habitantes caso já estejam disponíveis no objeto recebido.
+    if (widget.planet.characters.isNotEmpty) {
+      return widget.planet.characters;
+    }
+
+    // Consulta os dados complementares para recuperar os habitantes.
+    final detailedPlanet = await _apiService.getPlanetById(widget.planet.id);
+
+    return detailedPlanet.characters;
+  }
+
+  /// Tenta carregar novamente os habitantes.
+  void _retryInhabitants() {
     setState(() {
-      _loadPlanet();
+      _loadInhabitants();
     });
   }
 
@@ -47,62 +61,12 @@ class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
-      body: FutureBuilder<Planet>(
-        future: _planetFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (snapshot.hasError) {
-            return _buildErrorState();
-          }
-
-          final planet = snapshot.data;
-
-          if (planet == null) {
-            return _buildErrorState();
-          }
-
-          return _buildPlanetContent(planet);
-        },
-      ),
-    );
-  }
-
-  /// Exibe uma mensagem de erro e permite tentar novamente.
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 56,
-              color: AppColors.secondary,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Não foi possível carregar os dados do planeta.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: AppColors.textPrimary),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _retryLoading,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Tentar novamente'),
-            ),
-          ],
-        ),
-      ),
+      body: _buildPlanetContent(context, widget.planet),
     );
   }
 
   /// Constrói o conteúdo principal da tela.
-  Widget _buildPlanetContent(Planet planet) {
+  Widget _buildPlanetContent(BuildContext context, Planet planet) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -118,6 +82,11 @@ class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
           const SizedBox(height: 12),
 
           _buildInfoCard(
+            icon: Icons.tag,
+            label: 'ID',
+            value: planet.id.toString(),
+          ),
+          _buildInfoCard(
             icon: Icons.public,
             label: 'Estado',
             value: planet.isDestroyed ? 'Destruído' : 'Preservado',
@@ -131,7 +100,7 @@ class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
           _buildDescription(planet),
           const SizedBox(height: 24),
 
-          _buildInhabitants(planet),
+          _buildInhabitants(context),
           const SizedBox(height: 20),
         ],
       ),
@@ -231,7 +200,7 @@ class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  value,
+                  value.isEmpty ? 'Não informado' : value,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -271,72 +240,121 @@ class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
   }
 
   /// Exibe a lista expansível de habitantes do planeta.
-  Widget _buildInhabitants(Planet planet) {
-    return Material(
-      color: AppColors.card,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        shape: RoundedRectangleBorder(
+  Widget _buildInhabitants(BuildContext context) {
+    return FutureBuilder<List<Character>>(
+      future: _inhabitantsFuture,
+      builder: (context, snapshot) {
+        final characters = snapshot.data ?? [];
+
+        return Material(
+          color: AppColors.card,
           borderRadius: BorderRadius.circular(12),
-          side: BorderSide.none,
-        ),
-        collapsedShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide.none,
-        ),
-        initiallyExpanded: true,
-        iconColor: AppColors.secondary,
-        collapsedIconColor: AppColors.textSecondary,
-        title: Text(
-          'Habitantes (${planet.characters.length})',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: AppColors.textPrimary,
-          ),
-        ),
-        children: [
-          if (planet.characters.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Nenhum habitante disponível para este planeta.',
-                style: TextStyle(color: AppColors.textSecondary),
+          clipBehavior: Clip.antiAlias,
+          child: ExpansionTile(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide.none,
+            ),
+            collapsedShape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide.none,
+            ),
+            initiallyExpanded: true,
+            iconColor: AppColors.secondary,
+            collapsedIconColor: AppColors.textSecondary,
+            title: Text(
+              snapshot.hasData
+                  ? 'Habitantes (${characters.length})'
+                  : 'Habitantes',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
               ),
-            )
-          else
-            ...planet.characters.map((character) {
-              return ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: AppColors.surface,
-                  child: Icon(Icons.person_outline, color: AppColors.secondary),
-                ),
-                title: Text(
-                  character.name,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontWeight: FontWeight.w500,
+            ),
+            children: [
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      SizedBox(width: 14),
+                      Text(
+                        'Carregando habitantes...',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                    ],
                   ),
-                ),
-                trailing: const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.textSecondary,
-                ),
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) {
-                        return CharacterDetailScreen(character: character);
-                      },
+                )
+              else if (snapshot.hasError)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Não foi possível carregar os habitantes.',
+                        style: TextStyle(color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton.icon(
+                        onPressed: _retryInhabitants,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Tentar novamente'),
+                      ),
+                    ],
+                  ),
+                )
+              else if (characters.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text(
+                    'Nenhum habitante disponível para este planeta.',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                )
+              else
+                ...characters.map((character) {
+                  return ListTile(
+                    leading: const CircleAvatar(
+                      backgroundColor: AppColors.surface,
+                      child: Icon(
+                        Icons.person_outline,
+                        color: AppColors.secondary,
+                      ),
                     ),
+                    title: Text(
+                      character.name,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.textSecondary,
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) {
+                            return CharacterDetailScreen(character: character);
+                          },
+                        ),
+                      );
+                    },
                   );
-                },
-              );
-            }),
-        ],
-      ),
+                }),
+            ],
+          ),
+        );
+      },
     );
   }
 }

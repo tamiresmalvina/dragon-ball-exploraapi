@@ -1,6 +1,8 @@
+
 import 'package:flutter/material.dart';
 
 import '../models/character.dart';
+import '../models/planet.dart';
 import '../services/api_service.dart';
 import '../theme/theme.dart';
 import 'planet_detail_screen.dart';
@@ -8,33 +10,52 @@ import 'planet_detail_screen.dart';
 class CharacterDetailScreen extends StatefulWidget {
   final Character character;
 
-  const CharacterDetailScreen({super.key, required this.character});
+  const CharacterDetailScreen({
+    super.key,
+    required this.character,
+  });
 
   @override
-  State<CharacterDetailScreen> createState() => _CharacterDetailScreenState();
+  State<CharacterDetailScreen> createState() =>
+      _CharacterDetailScreenState();
 }
 
 class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
   final ApiService _apiService = ApiService();
 
-  late Future<Character> _characterFuture;
+  late Future<Planet?> _originPlanetFuture;
 
   @override
   void initState() {
     super.initState();
 
-    _loadCharacter();
+    _loadOriginPlanet();
   }
 
-  /// Busca os dados completos do personagem.
-  void _loadCharacter() {
-    _characterFuture = _apiService.getCharacterById(widget.character.id);
+  /// Busca o planeta de origem somente quando ele não veio na listagem.
+  void _loadOriginPlanet() {
+    _originPlanetFuture = _getOriginPlanet();
   }
 
-  /// Tenta carregar novamente os dados do personagem.
-  void _retryLoading() {
+  /// Recupera o planeta de origem do personagem.
+  Future<Planet?> _getOriginPlanet() async {
+    // Aproveita o planeta caso ele já esteja disponível no objeto recebido.
+    if (widget.character.originPlanet != null) {
+      return widget.character.originPlanet;
+    }
+
+    // Consulta os dados complementares para recuperar o planeta de origem.
+    final detailedCharacter = await _apiService.getCharacterById(
+      widget.character.id,
+    );
+
+    return detailedCharacter.originPlanet;
+  }
+
+  /// Tenta carregar novamente o planeta de origem.
+  void _retryOriginPlanet() {
     setState(() {
-      _loadCharacter();
+      _loadOriginPlanet();
     });
   }
 
@@ -47,56 +68,12 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
-      body: FutureBuilder<Character>(
-        future: _characterFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (snapshot.hasError || snapshot.data == null) {
-            return _buildErrorState();
-          }
-
-          return _buildCharacterContent(snapshot.data!);
-        },
-      ),
-    );
-  }
-
-  /// Exibe uma mensagem de erro e permite tentar novamente.
-  Widget _buildErrorState() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(
-              Icons.error_outline,
-              size: 56,
-              color: AppColors.secondary,
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Não foi possível carregar os dados do personagem.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 16, color: AppColors.textPrimary),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _retryLoading,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Tentar novamente'),
-            ),
-          ],
-        ),
-      ),
+      body: _buildCharacterContent(context, widget.character),
     );
   }
 
   /// Constrói o conteúdo principal da tela.
-  Widget _buildCharacterContent(Character character) {
+  Widget _buildCharacterContent(BuildContext context, Character character) {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -112,6 +89,11 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
           const SizedBox(height: 12),
 
           _buildInfoCard(
+            icon: Icons.tag,
+            label: 'ID',
+            value: character.id.toString(),
+          ),
+          _buildInfoCard(
             icon: Icons.person_outline,
             label: 'Raça',
             value: character.race,
@@ -121,7 +103,11 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
             label: 'Gênero',
             value: character.gender,
           ),
-          _buildInfoCard(icon: Icons.bolt, label: 'Ki', value: character.ki),
+          _buildInfoCard(
+            icon: Icons.bolt,
+            label: 'Ki',
+            value: character.ki,
+          ),
           _buildInfoCard(
             icon: Icons.flash_on,
             label: 'Ki máximo',
@@ -145,7 +131,7 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
           _buildSectionTitle('Planeta de origem'),
           const SizedBox(height: 12),
 
-          _buildOriginPlanet(context, character),
+          _buildOriginPlanet(context),
 
           const SizedBox(height: 20),
         ],
@@ -167,19 +153,21 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
       ),
       child: imageUrl != null && imageUrl.isNotEmpty
           ? Image.network(
-              imageUrl,
-              fit: BoxFit.contain,
-              errorBuilder: (context, error, stackTrace) {
-                return _buildImagePlaceholder();
-              },
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) {
-                  return child;
-                }
+        imageUrl,
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) {
+          return _buildImagePlaceholder();
+        },
+        loadingBuilder: (context, child, loadingProgress) {
+          if (loadingProgress == null) {
+            return child;
+          }
 
-                return const Center(child: CircularProgressIndicator());
-              },
-            )
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        },
+      )
           : _buildImagePlaceholder(),
     );
   }
@@ -235,7 +223,11 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
       ),
       child: Row(
         children: [
-          Icon(icon, color: AppColors.secondary, size: 24),
+          Icon(
+            icon,
+            color: AppColors.secondary,
+            size: 24,
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -290,73 +282,136 @@ class _CharacterDetailScreenState extends State<CharacterDetailScreen> {
   }
 
   /// Exibe o planeta de origem e permite acessar seus detalhes.
-  Widget _buildOriginPlanet(BuildContext context, Character character) {
-    final planet = character.originPlanet;
-
-    if (planet == null) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: const Text(
-          'Planeta de origem não informado.',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
-      );
-    }
-
-    return Material(
-      color: AppColors.card,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) {
-                return PlanetDetailScreen(planet: planet);
-              },
+  Widget _buildOriginPlanet(BuildContext context) {
+    return FutureBuilder<Planet?>(
+      future: _originPlanetFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+                SizedBox(width: 14),
+                Text(
+                  'Carregando planeta de origem...',
+                  style: TextStyle(color: AppColors.textSecondary),
+                ),
+              ],
             ),
           );
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              const Icon(Icons.public, color: AppColors.secondary, size: 26),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Planeta',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      planet.name,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
+        }
+
+        if (snapshot.hasError) {
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Não foi possível carregar o planeta de origem.',
+                  style: TextStyle(color: AppColors.textSecondary),
                 ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: _retryOriginPlanet,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Tentar novamente'),
+                ),
+              ],
+            ),
+          );
+        }
+
+        final planet = snapshot.data;
+
+        if (planet == null) {
+          return Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Planeta de origem não informado.',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+          );
+        }
+
+        return Material(
+          color: AppColors.card,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) {
+                    return PlanetDetailScreen(planet: planet);
+                  },
+                ),
+              );
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.public,
+                    color: AppColors.secondary,
+                    size: 26,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Planeta',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          planet.name,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary,
+                  ),
+                ],
               ),
-              const Icon(Icons.chevron_right, color: AppColors.textSecondary),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
