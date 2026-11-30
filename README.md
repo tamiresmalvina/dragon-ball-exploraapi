@@ -338,7 +338,7 @@ Dragon Ball, seus personagens, imagens e demais elementos da franquia são propr
 
 Este projeto foi desenvolvido exclusivamente para fins educacionais e acadêmicos, sem finalidade comercial e sem reivindicar direitos sobre a obra original.
 
-Agradeço ao **Antonio Alvarez Lopez**, criador e mantenedor da [Dragon Ball API](https://web.dragonball-api.com/), utilizada neste projeto. A API não é de nossa propriedade. Seu código-fonte está disponível em seu [repositório no GitHub](https://github.com/intentodepirata/api-dragonball).
+Agradeço ao **Antonio Alvarez Lopez**, criador e mantenedor da [Dragon Ball API](https://web.dragonball-api.com/), utilizada neste projeto. A API não é de minha propriedade. Seu código-fonte está disponível em seu [repositório no GitHub](https://github.com/intentodepirata/api-dragonball).
 
 ---
 
