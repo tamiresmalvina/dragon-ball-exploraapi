@@ -272,13 +272,19 @@ class _PlanetDetailScreenState extends State<PlanetDetailScreen> {
 
   /// Exibe a lista expansível de habitantes do planeta.
   Widget _buildInhabitants(Planet planet) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return Material(
+      color: AppColors.card,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide.none,
+        ),
+        collapsedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide.none,
+        ),
         initiallyExpanded: true,
         iconColor: AppColors.secondary,
         collapsedIconColor: AppColors.textSecondary,
